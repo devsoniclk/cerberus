@@ -6,6 +6,7 @@
   "bin": { "cerberus": "dist/cli.js" },
   "scripts": {
     "build": "tsc",
+    "prepare": "npm run build",
     "test": "vitest run",
     "dev": "tsx src/cli.ts"
   },

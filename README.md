@@ -5,7 +5,7 @@ x402 payment firewall for AI agents.
 Your agent has a wallet. That means any tool result it trusts can redirect where the money goes. Cerberus sits between your agent and the payment call, checks the intent against the actual transaction, and blocks the ones that don't match.
 
 ```bash
-npm install cerberus
+npm install github:devsoniclk/cerberus
 ```
 
 ```typescript
