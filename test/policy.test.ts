@@ -89,4 +89,53 @@ describe('PolicyEngine', () => {
     expect(result.allowed).toBe(false);
     expect(result.reason).toContain('Hourly spend');
   });
+
+  it('blocks an over-cap payment to a new recipient instead of asking for approval', () => {
+    const engine = new PolicyEngine();
+    const result = engine.evaluate({ to: '0xbrandnew', amount: 100 });
+    expect(result.allowed).toBe(false);
+    expect(result.requires_approval).toBe(false);
+    expect(result.reason).toContain('per-payment cap');
+  });
+
+  it('blocks a new recipient over the hourly cap instead of asking for approval', () => {
+    const engine = new PolicyEngine();
+    const now = Date.now();
+    const recent = [{ to: '0xa', amount: 5, timestamp: now - 1000 }, { to: '0xb', amount: 5, timestamp: now - 1000 },
+      { to: '0xc', amount: 5, timestamp: now - 1000 }, { to: '0xd', amount: 5, timestamp: now - 1000 }];
+    const result = engine.evaluate({ to: '0xbrandnew', amount: 1, timestamp: now }, { recentPayments: recent });
+    expect(result.allowed).toBe(false);
+    expect(result.requires_approval).toBe(false);
+    expect(result.reason).toContain('Hourly spend');
+  });
+
+  it('still holds a new recipient for approval when within caps', () => {
+    const engine = new PolicyEngine();
+    const result = engine.evaluate({ to: '0xbrandnew', amount: 1 });
+    expect(result.requires_approval).toBe(true);
+    expect(result.reason).toContain('first_seen_hold');
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])('blocks an invalid amount (%s)', (amount) => {
+    const engine = new PolicyEngine({
+      defaults: { on_violation: 'block', max_per_payment_usd: 50, max_per_day_usd: 500, max_per_hour_usd: 100 },
+      recipients: { allow: [], deny: [], first_seen_hold: false },
+      detectors: { prompt_injection: false, intent_mismatch: false, drain_pattern: false },
+      kill_switch: { freeze_on_violation: false },
+      approval: { threshold_usd: 100 },
+    });
+    const result = engine.evaluate({ to: '0xanyone', amount });
+    expect(result.allowed).toBe(false);
+    expect(result.requires_approval).toBe(false);
+    expect(result.reason).toContain('Invalid payment amount');
+  });
+
+  it('does not share recipient lists between engines', () => {
+    const first = new PolicyEngine();
+    first.getConfig().recipients.deny.push('0xbad');
+    const second = new PolicyEngine();
+    expect(second.getConfig().recipients.deny).toEqual([]);
+    const fromPartial = new PolicyEngine({ recipients: { first_seen_hold: false } } as never);
+    expect(fromPartial.getConfig().recipients.deny).toEqual([]);
+  });
 });
