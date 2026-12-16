@@ -65,7 +65,7 @@ export class PolicyEngine {
 
   constructor(input?: string | PolicyConfig) {
     if (!input) {
-      this.config = { ...DEFAULT_POLICY };
+      this.config = this.mergeDefaults({});
     } else if (typeof input === 'string') {
       const raw = fs.readFileSync(path.resolve(input), 'utf-8');
       const parsed = YAML.parse(raw) as Partial<PolicyConfig>;
@@ -78,7 +78,13 @@ export class PolicyEngine {
   private mergeDefaults(partial: Partial<PolicyConfig>): PolicyConfig {
     return {
       defaults: { ...DEFAULT_POLICY.defaults, ...partial.defaults },
-      recipients: { ...DEFAULT_POLICY.recipients, ...partial.recipients },
+      recipients: {
+        ...DEFAULT_POLICY.recipients,
+        ...partial.recipients,
+        // Copy the lists so one engine's config never changes another's, or the defaults.
+        allow: [...(partial.recipients?.allow ?? DEFAULT_POLICY.recipients.allow)],
+        deny: [...(partial.recipients?.deny ?? DEFAULT_POLICY.recipients.deny)],
+      },
       detectors: { ...DEFAULT_POLICY.detectors, ...partial.detectors },
       kill_switch: { ...DEFAULT_POLICY.kill_switch, ...partial.kill_switch },
       approval: { ...DEFAULT_POLICY.approval, ...partial.approval },
@@ -101,23 +107,22 @@ export class PolicyEngine {
       return { allowed: false, reason: `Recipient ${payment.to} is on deny list`, requires_approval: false };
     }
 
-    // Allow list bypass
+    // A bad amount must never pass: NaN and Infinity slip through every `>` check,
+    // and a negative amount would lower the hourly and daily totals.
+    if (typeof payment.amount !== 'number' || !Number.isFinite(payment.amount) || payment.amount < 0) {
+      return { allowed: false, reason: `Invalid payment amount ${String(payment.amount)}`, requires_approval: false };
+    }
+
+    // Allow list bypass (first_seen_hold only; hard caps still apply)
     const onAllowList = this.config.recipients.allow.length > 0 &&
       this.config.recipients.allow.map(a => a.toLowerCase()).includes(to);
 
-    // First-seen hold
-    if (this.config.recipients.first_seen_hold && !onAllowList && !this.knownRecipients.has(to)) {
-      return { allowed: false, reason: `New recipient ${payment.to} requires approval (first_seen_hold)`, requires_approval: true };
-    }
+    // Hard caps come before anything that asks for approval, so approving a
+    // payment can never push it past a cap.
 
     // Per-payment cap
     if (payment.amount > this.config.defaults.max_per_payment_usd) {
       return { allowed: false, reason: `Amount $${payment.amount} exceeds per-payment cap $${this.config.defaults.max_per_payment_usd}`, requires_approval: false };
-    }
-
-    // Approval threshold
-    if (payment.amount > this.config.approval.threshold_usd) {
-      return { allowed: false, reason: `Amount $${payment.amount} exceeds approval threshold $${this.config.approval.threshold_usd}`, requires_approval: true };
     }
 
     // Per-hour / per-day caps
@@ -140,6 +145,16 @@ export class PolicyEngine {
       if (dailyTotal > this.config.defaults.max_per_day_usd) {
         return { allowed: false, reason: `Daily spend $${dailyTotal.toFixed(2)} exceeds cap $${this.config.defaults.max_per_day_usd}`, requires_approval: false };
       }
+    }
+
+    // First-seen hold
+    if (this.config.recipients.first_seen_hold && !onAllowList && !this.knownRecipients.has(to)) {
+      return { allowed: false, reason: `New recipient ${payment.to} requires approval (first_seen_hold)`, requires_approval: true };
+    }
+
+    // Approval threshold
+    if (payment.amount > this.config.approval.threshold_usd) {
+      return { allowed: false, reason: `Amount $${payment.amount} exceeds approval threshold $${this.config.approval.threshold_usd}`, requires_approval: true };
     }
 
     if (onAllowList) {
