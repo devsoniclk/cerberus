@@ -81,3 +81,9 @@ Threat model in [docs/threat-model.md](docs/threat-model.md).
 ## License
 
 MIT
+
+## Tests
+
+```bash
+npm test
+```
