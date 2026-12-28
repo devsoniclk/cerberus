@@ -37,6 +37,15 @@ describe('KillSwitch', () => {
     expect(emitted).toBe(true);
   });
 
+  it('does not expose authorization in resume event', () => {
+    const ks = new KillSwitch();
+    ks.freeze('test');
+    let payload: unknown;
+    ks.on('resume', event => { payload = event; });
+    ks.resume('synthetic-token');
+    expect(payload).toEqual({ resumedAt: expect.any(Number) });
+  });
+
   it('emits resume event', () => {
     const ks = new KillSwitch();
     ks.freeze('test');

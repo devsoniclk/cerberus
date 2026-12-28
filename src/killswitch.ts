@@ -29,7 +29,8 @@ export class KillSwitch extends EventEmitter {
     this.frozen = false;
     this.frozenAt = null;
     this.freezeReason = null;
-    this.emit('resume', { authorization, resumedAt: Date.now() });
+    // Authorization is sensitive; event consumers only need the state change.
+    this.emit('resume', { resumedAt: Date.now() });
     return true;
   }
 }
