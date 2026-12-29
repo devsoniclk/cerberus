@@ -130,6 +130,18 @@ describe('PolicyEngine', () => {
     expect(result.reason).toContain('Invalid payment amount');
   });
 
+  it('applies the daily cap even to allow-listed recipients outside the hourly window', () => {
+    const engine = new PolicyEngine({ recipients: { allow: ['0xgood'], deny: [], first_seen_hold: true } } as never);
+    const now = 100_000_000;
+    const recent = Array.from({ length: 10 }, () => ({
+      to: '0xgood', amount: 5, timestamp: now - 7_200_000,
+    }));
+    const result = engine.evaluate({ to: '0xgood', amount: 1, timestamp: now }, { recentPayments: recent });
+    expect(result.allowed).toBe(false);
+    expect(result.requires_approval).toBe(false);
+    expect(result.reason).toContain('Daily spend');
+  });
+
   it('does not share recipient lists between engines', () => {
     const first = new PolicyEngine();
     first.getConfig().recipients.deny.push('0xbad');
