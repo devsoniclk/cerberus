@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { AuditLog, type AuditEvent } from '../src/audit.js';
 
@@ -21,5 +24,30 @@ describe('AuditLog report', () => {
       totalAmount: 5,
       blockedReasons: ['policy'],
     });
+  });
+});
+
+describe('AuditLog persistence', () => {
+  it('retains ordered events and detector results when reopening the JSONL log', () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cerberus-audit-'));
+    try {
+      const logPath = path.join(directory, 'audit.jsonl');
+      const log = new AuditLog(logPath);
+      expect(log.readAll()).toEqual([]);
+      const entries: AuditEvent[] = [
+        { timestamp: 100, action: 'test', payment: { to: 'fixture', amount: 1 }, decision: 'allowed', reason: 'ok' },
+        { timestamp: 101, action: 'test', payment: { to: 'fixture', amount: 9 }, decision: 'blocked', reason: 'policy\nviolation',
+          detector_results: { fixture: { flagged: true, confidence: 1, reason: 'test' } } },
+      ];
+      entries.forEach(event => log.log(event));
+      const reopened = new AuditLog(logPath);
+      expect(reopened.readAll()).toEqual(entries);
+      expect(reopened.report()).toEqual({
+        total: 2, allowed: 1, blocked: 1, requires_approval: 0,
+        flagged: 1, totalAmount: 1, blockedReasons: ['policy\nviolation'],
+      });
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
