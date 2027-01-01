@@ -44,7 +44,7 @@ export class AuditLog {
     blockedReasons: string[];
   } {
     let events = this.readAll();
-    if (opts?.since) {
+    if (opts?.since !== undefined) {
       events = events.filter(e => e.timestamp >= opts.since!);
     }
 

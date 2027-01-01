@@ -51,3 +51,18 @@ describe('AuditLog persistence', () => {
     }
   });
 });
+
+
+describe('AuditLog report at the epoch', () => {
+  it('honors an explicit zero cutoff without treating it as absent', () => {
+    const audit = new AuditLog('unused.jsonl');
+    audit.readAll = () => [
+      { timestamp: -1, action: 'test', payment: { to: 'fixture', amount: 8 }, decision: 'allowed', reason: 'before' },
+      { timestamp: 0, action: 'test', payment: { to: 'fixture', amount: 2 }, decision: 'allowed', reason: 'epoch' },
+      { timestamp: 1, action: 'test', payment: { to: 'fixture', amount: 3 }, decision: 'allowed', reason: 'after' },
+    ];
+    expect(audit.report().totalAmount).toBe(13);
+    expect(audit.report({ since: 0 }).totalAmount).toBe(5);
+    expect(audit.report({ since: 0 }).total).toBe(2);
+  });
+});
