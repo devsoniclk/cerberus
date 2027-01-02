@@ -128,6 +128,13 @@ export class PolicyEngine {
     // Per-hour / per-day caps
     if (context?.recentPayments) {
       const now = payment.timestamp ?? Date.now();
+      // Reject malformed history instead of calculating unreliable spend totals.
+      if (!Number.isFinite(now) || context.recentPayments.some(p =>
+        typeof p.amount !== 'number' || !Number.isFinite(p.amount) || p.amount < 0 ||
+        (p.timestamp !== undefined && !Number.isFinite(p.timestamp))
+      )) {
+        return { allowed: false, reason: 'Invalid payment history or evaluation timestamp', requires_approval: false };
+      }
       const hourAgo = now - 3600_000;
       const dayAgo = now - 86400_000;
 

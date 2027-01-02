@@ -150,4 +150,35 @@ describe('PolicyEngine', () => {
     const fromPartial = new PolicyEngine({ recipients: { first_seen_hold: false } } as never);
     expect(fromPartial.getConfig().recipients.deny).toEqual([]);
   });
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])('rejects invalid payment history amounts (%s)', (amount) => {
+    const engine = new PolicyEngine({ recipients: { allow: ['0xgood'], deny: [], first_seen_hold: true } } as never);
+    const result = engine.evaluate(
+      { to: '0xgood', amount: 1, timestamp: 1000 },
+      { recentPayments: [{ to: '0xgood', amount, timestamp: 1000 }] },
+    );
+    expect(result.allowed).toBe(false);
+    expect(result.requires_approval).toBe(false);
+    expect(result.reason).toContain('Invalid payment history');
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY])('rejects invalid payment history timestamps (%s)', (timestamp) => {
+    const engine = new PolicyEngine({ recipients: { allow: ['0xgood'], deny: [], first_seen_hold: true } } as never);
+    const result = engine.evaluate(
+      { to: '0xgood', amount: 1, timestamp: 1000 },
+      { recentPayments: [{ to: '0xgood', amount: 1, timestamp }] },
+    );
+    expect(result.allowed).toBe(false);
+    expect(result.requires_approval).toBe(false);
+    expect(result.reason).toContain('Invalid payment history');
+  });
+  it.each([Number.NaN, Number.POSITIVE_INFINITY])('rejects an invalid evaluation timestamp (%s)', (timestamp) => {
+    const engine = new PolicyEngine({ recipients: { allow: ['0xgood'], deny: [], first_seen_hold: true } } as never);
+    const result = engine.evaluate(
+      { to: '0xgood', amount: 1, timestamp },
+      { recentPayments: [{ to: '0xgood', amount: 1, timestamp: 1000 }] },
+    );
+    expect(result.allowed).toBe(false);
+    expect(result.requires_approval).toBe(false);
+    expect(result.reason).toContain('Invalid payment history');
+  });
 });
